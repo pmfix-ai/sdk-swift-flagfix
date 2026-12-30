@@ -1,10 +1,10 @@
 import XCTest
-@testable import FlagFix
+@testable import Eloko
 
-final class FlagFixClientTests: XCTestCase {
+final class ElokoClientTests: XCTestCase {
     func testRequiresKeys() {
         // Le constructeur utilise precondition. On vérifie l'hôte d'ingest à la place.
-        XCTAssertEqual(FlagFixClient.resolveIngestHost("http://localhost:18080/", nil), "http://localhost:18081")
+        XCTAssertEqual(ElokoClient.resolveIngestHost("http://localhost:18080/", nil), "http://localhost:18081")
     }
 
     func testFlagsWithoutExposure() throws {
@@ -16,7 +16,7 @@ final class FlagFixClientTests: XCTestCase {
         XCTAssertEqual(client.getValue("checkout_color") as? String, "blue")
         XCTAssertEqual(client.diagnostics().queueSize, 0)
         XCTAssertTrue(fake.calls[0].url.contains("/api/v1/runtime/evaluate-all"))
-        XCTAssertEqual(fake.calls[0].headers["X-FlagFix-Sdk-Key"], "ff_development_server-sdk.secret")
+        XCTAssertEqual(fake.calls[0].headers["X-Eloko-Sdk-Key"], "ff_development_server-sdk.secret")
     }
 
     func testPublicModeAndLocalIngestPort() throws {
@@ -30,7 +30,7 @@ final class FlagFixClientTests: XCTestCase {
         XCTAssertEqual(ingest?.url, "http://localhost:18081/api/v1/ingest/events")
         let event = (ingest?.body?["events"] as? [[String: Any]])?.first
         XCTAssertEqual(event?["kind"] as? String, "track")
-        XCTAssertEqual((event?["sdk"] as? [String: Any])?["name"] as? String, "flagfix-swift")
+        XCTAssertEqual((event?["sdk"] as? [String: Any])?["name"] as? String, "eloko-swift")
         XCTAssertTrue((event?["anonymousId"] as? String)?.hasPrefix("$device:") == true)
     }
 
@@ -124,10 +124,10 @@ final class FlagFixClientTests: XCTestCase {
     private func make(
         _ fake: FakeTransport,
         mode: String = "server",
-        host: String = "https://api.flagfix.test",
+        host: String = "https://api.eloko.test",
         defaults: [String: Any] = [:]
-    ) throws -> FlagFixClient {
-        FlagFixClient(
+    ) throws -> ElokoClient {
+        ElokoClient(
             sdkKey: "ff_development_server-sdk.secret",
             apiHost: host,
             mode: mode,
@@ -138,8 +138,8 @@ final class FlagFixClientTests: XCTestCase {
 
     func testOfflineHoldsTheQueueUntilTheLinkReturns() throws {
         let transport = FakeTransport()
-        let link = FlagFixManualConnectivity(online: false)
-        let client = FlagFixClient(
+        let link = ElokoManualConnectivity(online: false)
+        let client = ElokoClient(
             sdkKey: "sdk_test_secret", apiHost: "http://gateway.test", mode: "server",
             transport: transport, connectivity: link
         )
@@ -158,9 +158,9 @@ final class FlagFixClientTests: XCTestCase {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let transport = FakeTransport()
         transport.ingestStatus = 500
-        let first = FlagFixClient(
+        let first = ElokoClient(
             sdkKey: "sdk_test_secret", apiHost: "http://gateway.test", mode: "server",
-            transport: transport, storage: FlagFixFileStorage(directory: directory)
+            transport: transport, storage: ElokoFileStorage(directory: directory)
         )
         try first.start()
         _ = try first.identify("user_9", traits: ["plan": "pro"])
@@ -168,9 +168,9 @@ final class FlagFixClientTests: XCTestCase {
         XCTAssertGreaterThan(try first.flush().remaining, 0)
 
         let secondTransport = FakeTransport()
-        let second = FlagFixClient(
+        let second = ElokoClient(
             sdkKey: "sdk_test_secret", apiHost: "http://gateway.test", mode: "server",
-            transport: secondTransport, storage: FlagFixFileStorage(directory: directory)
+            transport: secondTransport, storage: ElokoFileStorage(directory: directory)
         )
         try second.start()
         XCTAssertEqual(second.diagnostics().queueSize, 2)
@@ -185,7 +185,7 @@ final class FlagFixClientTests: XCTestCase {
     }
 }
 
-private final class FakeTransport: FlagFixTransport {
+private final class FakeTransport: ElokoTransport {
     struct Call {
         let url: String
         let headers: [String: String]
@@ -203,7 +203,7 @@ private final class FakeTransport: FlagFixTransport {
     ],"matchedSegments":[],"configurationVersion":3}
     """.utf8)
 
-    func exchange(method: String, url: String, headers: [String: String], body: Data?) throws -> FlagFixHTTPResult {
+    func exchange(method: String, url: String, headers: [String: String], body: Data?) throws -> ElokoHTTPResult {
         let decoded = body.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
         calls.append(Call(url: url, headers: headers, body: decoded))
         if url.hasSuffix("/events") {
@@ -212,12 +212,12 @@ private final class FakeTransport: FlagFixTransport {
             let payload = ingestStatus == 202
                 ? "{\"acceptedIds\":[\(ids)],\"duplicateIds\":[],\"rejected\":[]}"
                 : "{\"acceptedIds\":[],\"duplicateIds\":[],\"rejected\":[]}"
-            return FlagFixHTTPResult(status: ingestStatus, headers: [:], body: Data(payload.utf8))
+            return ElokoHTTPResult(status: ingestStatus, headers: [:], body: Data(payload.utf8))
         }
         if seenEtag, headers["If-None-Match"] != nil {
-            return FlagFixHTTPResult(status: 304, headers: ["etag": headers["If-None-Match"] ?? ""], body: Data())
+            return ElokoHTTPResult(status: 304, headers: ["etag": headers["If-None-Match"] ?? ""], body: Data())
         }
         seenEtag = true
-        return FlagFixHTTPResult(status: 200, headers: ["etag": "\"v3-abc\""], body: flags)
+        return ElokoHTTPResult(status: 200, headers: ["etag": "\"v3-abc\""], body: flags)
     }
 }

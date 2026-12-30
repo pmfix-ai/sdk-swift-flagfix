@@ -1,10 +1,10 @@
-# FlagFix pour Swift
+# Eloko pour Swift
 
-Client des **feature flags** et de l’**analytics** FlagFix pour iOS, macOS, tvOS et watchOS. Swift 5.9+. iOS 13, macOS 10.15, tvOS 13, watchOS 6.
+Client des **feature flags** et de l’**analytics** Eloko pour iOS, macOS, tvOS et watchOS. Swift 5.9+. iOS 13, macOS 10.15, tvOS 13, watchOS 6.
 
-Le produit Swift Package Manager s’appelle `FlagFix`. `URLSession` est appelé de façon bloquante : `start`, `refreshFlags`, `identify` et `flush` ne doivent pas tourner sur le thread principal.
+Le produit Swift Package Manager s’appelle `Eloko`. `URLSession` est appelé de façon bloquante : `start`, `refreshFlags`, `identify` et `flush` ne doivent pas tourner sur le thread principal.
 
-Pour une application iOS, préférer [sdk-ios-flagfix](https://github.com/pmfix-ai/sdk-ios-flagfix). Il pose la file sur disque, observe le réseau et flush au passage en arrière-plan.
+Pour une application iOS, préférer [sdk-ios-eloko](https://github.com/pmfix-ai/sdk-ios-flagfix). Il pose la file sur disque, observe le réseau et flush au passage en arrière-plan.
 
 ## Installer
 
@@ -20,7 +20,7 @@ Ou dans `Package.swift` :
 .package(url: "https://github.com/pmfix-ai/sdk-swift-flagfix.git", branch: "main")
 ```
 
-Produit à lier : `FlagFix`.
+Produit à lier : `Eloko`.
 
 ```bash
 swift test
@@ -30,19 +30,19 @@ swift test
 
 | Fabrique | Clé | Évaluation |
 | --- | --- | --- |
-| `FlagFixClient.forServer(serverKey:apiHost:)` | server | `POST /api/v1/runtime/evaluate-all` |
-| `FlagFixClient.forClient(clientKey:apiHost:)` | client | `POST /api/v1/runtime/evaluate-public` |
+| `ElokoClient.forServer(serverKey:apiHost:)` | server | `POST /api/v1/runtime/evaluate-all` |
+| `ElokoClient.forClient(clientKey:apiHost:)` | client | `POST /api/v1/runtime/evaluate-public` |
 
-En-tête : `X-FlagFix-Sdk-Key`. `apiHost` et la clé sont obligatoires. Le port `18080` envoie l’ingest vers `18081`. `ingestHost` force l’hôte.
+En-tête : `X-Eloko-Sdk-Key`. `apiHost` et la clé sont obligatoires. Le port `18080` envoie l’ingest vers `18081`. `ingestHost` force l’hôte.
 
 Sur un appareil, utiliser une clé **client**.
 
 ## Démarrage
 
 ```swift
-let client = FlagFixClient.forClient(
+let client = ElokoClient.forClient(
     clientKey: "ff_development_client-sdk.xxxx",
-    apiHost: "https://api.flagfix.io"
+    apiHost: "https://api.eloko.app"
 )
 try client.start()
 try client.identify("user_123", traits: ["plan": "pro"])
@@ -61,16 +61,16 @@ Il n’y a pas de timer. Appeler `flush()` soi-même, ou laisser le plugin iOS l
 ## Constructeur complet
 
 ```swift
-let client = FlagFixClient(
+let client = ElokoClient(
     sdkKey: clientKey,
-    apiHost: "https://api.flagfix.io",
+    apiHost: "https://api.eloko.app",
     mode: "client",
     ingestHost: nil,
     maxEvents: 20,
     defaultFlags: ["beta_banner": false],
     transport: nil,
-    storage: FlagFixFileStorage(directory: directory),
-    connectivity: FlagFixManualConnectivity(online: true)
+    storage: ElokoFileStorage(directory: directory),
+    connectivity: ElokoManualConnectivity(online: true)
 )
 ```
 
@@ -120,15 +120,15 @@ Lot de 20, 256 KiB, plafond 1000 (`QUEUE_FULL`).
 | nom vide | `INVALID_EVENT` |
 | après `shutdown` | `SHUTTING_DOWN` |
 
-`FlagFixMemoryStorage` (défaut) vit avec le processus. `FlagFixFileStorage` écrit `flagfix-session.json` (identité + file) et le relit au `start`.
+`ElokoMemoryStorage` (défaut) vit avec le processus. `ElokoFileStorage` écrit `eloko-session.json` (identité + file) et le relit au `start`.
 
-`FlagFixAlwaysOnline` (défaut) envoie toujours. `FlagFixManualConnectivity` et `setOnline(false)` bloquent l’envoi. `setOnline(true)` relance `flush`.
+`ElokoAlwaysOnline` (défaut) envoie toujours. `ElokoManualConnectivity` et `setOnline(false)` bloquent l’envoi. `setOnline(true)` relance `flush`.
 
 `diagnostics()` : file, compteurs, `exportSuspended`, `lastError`, version de configuration.
 
 ## Transport
 
-`FlagFixTransport.exchange(method:url:headers:body:)` retourne `FlagFixHTTPResult`. Le défaut est `URLSession`, en synchrone.
+`ElokoTransport.exchange(method:url:headers:body:)` retourne `ElokoHTTPResult`. Le défaut est `URLSession`, en synchrone.
 
 ## Ce que cette version ne fait pas
 
