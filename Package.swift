@@ -2,7 +2,7 @@
 import PackageDescription
 
 let package = Package(
-    name: "FlagFix",
+    name: "Eloko",
     platforms: [
         .iOS(.v13),
         .macOS(.v10_15),
@@ -10,10 +10,10 @@ let package = Package(
         .watchOS(.v6),
     ],
     products: [
-        .library(name: "FlagFix", targets: ["FlagFix"]),
+        .library(name: "Eloko", targets: ["Eloko"]),
     ],
     targets: [
-        .target(name: "FlagFix"),
-        .testTarget(name: "FlagFixTests", dependencies: ["FlagFix"]),
+        .target(name: "Eloko"),
+        .testTarget(name: "ElokoTests", dependencies: ["Eloko"]),
     ]
 )

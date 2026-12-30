@@ -1,6 +1,6 @@
 import Foundation
 
-public struct FlagFixHTTPResult {
+public struct ElokoHTTPResult {
     public let status: Int
     public let headers: [String: String]
     public let body: Data
@@ -12,8 +12,8 @@ public struct FlagFixHTTPResult {
     }
 }
 
-public protocol FlagFixTransport {
-    func exchange(method: String, url: String, headers: [String: String], body: Data?) throws -> FlagFixHTTPResult
+public protocol ElokoTransport {
+    func exchange(method: String, url: String, headers: [String: String], body: Data?) throws -> ElokoHTTPResult
 }
 
 public struct Flag {
@@ -68,10 +68,10 @@ public struct Diagnostics {
 
 /// Client Apple (iOS, macOS, tvOS, watchOS). La file est en mémoire.
 /// `URLSession` est appelé de façon bloquante : appeler hors du thread principal.
-public final class FlagFixClient {
-    public static let sdkName = "flagfix-swift"
+public final class ElokoClient {
+    public static let sdkName = "eloko-swift"
     public static let sdkVersion = "0.1.0"
-    private static let header = "X-FlagFix-Sdk-Key"
+    private static let header = "X-Eloko-Sdk-Key"
     private static let maxQueue = 1000
     private static let maxBatchBytes = 256 * 1024
 
@@ -80,9 +80,9 @@ public final class FlagFixClient {
     private let mode: String
     private let ingestHost: String
     private let maxEvents: Int
-    private let transport: FlagFixTransport
-    private let storage: FlagFixStorage
-    private let connectivity: FlagFixConnectivity
+    private let transport: ElokoTransport
+    private let storage: ElokoStorage
+    private let connectivity: ElokoConnectivity
     private let defaults: [String: Any]
     private let lock = NSLock()
 
@@ -115,32 +115,32 @@ public final class FlagFixClient {
         ingestHost: String? = nil,
         maxEvents: Int = 20,
         defaultFlags: [String: Any] = [:],
-        transport: FlagFixTransport? = nil,
-        storage: FlagFixStorage? = nil,
-        connectivity: FlagFixConnectivity? = nil
+        transport: ElokoTransport? = nil,
+        storage: ElokoStorage? = nil,
+        connectivity: ElokoConnectivity? = nil
     ) {
         precondition(!sdkKey.isEmpty, "sdkKey is required")
         precondition(!apiHost.isEmpty, "apiHost is required")
         precondition(mode == "server" || mode == "client", "mode must be server or client")
         self.sdkKey = sdkKey
-        self.apiHost = FlagFixClient.strip(apiHost)
+        self.apiHost = ElokoClient.strip(apiHost)
         self.mode = mode
-        self.ingestHost = FlagFixClient.resolveIngestHost(apiHost, ingestHost)
+        self.ingestHost = ElokoClient.resolveIngestHost(apiHost, ingestHost)
         self.maxEvents = maxEvents
         self.defaults = defaultFlags
         self.transport = transport ?? URLSessionTransport()
-        self.storage = storage ?? FlagFixMemoryStorage()
-        self.connectivity = connectivity ?? FlagFixAlwaysOnline()
-        self.flags = FlagFixClient.defaultFlags(defaultFlags)
+        self.storage = storage ?? ElokoMemoryStorage()
+        self.connectivity = connectivity ?? ElokoAlwaysOnline()
+        self.flags = ElokoClient.defaultFlags(defaultFlags)
         self.online = self.connectivity.isOnline
     }
 
-    public static func forServer(serverKey: String, apiHost: String) -> FlagFixClient {
-        FlagFixClient(sdkKey: serverKey, apiHost: apiHost, mode: "server")
+    public static func forServer(serverKey: String, apiHost: String) -> ElokoClient {
+        ElokoClient(sdkKey: serverKey, apiHost: apiHost, mode: "server")
     }
 
-    public static func forClient(clientKey: String, apiHost: String) -> FlagFixClient {
-        FlagFixClient(sdkKey: clientKey, apiHost: apiHost, mode: "client")
+    public static func forClient(clientKey: String, apiHost: String) -> ElokoClient {
+        ElokoClient(sdkKey: clientKey, apiHost: apiHost, mode: "client")
     }
 
     public func start() throws {
@@ -148,7 +148,7 @@ public final class FlagFixClient {
         let stopping = shuttingDown
         let already = started
         lock.unlock()
-        if stopping { throw FlagFixError.shuttingDown }
+        if stopping { throw ElokoError.shuttingDown }
         if already { return }
         if let snapshot = try storage.load(), !snapshot.anonymousId.isEmpty {
             lock.lock()
@@ -203,7 +203,7 @@ public final class FlagFixClient {
         self.userId = userId
         self.traits = next
         exposureSeen.removeAll()
-        flags = FlagFixClient.defaultFlags(defaults)
+        flags = ElokoClient.defaultFlags(defaults)
         etag = nil
         generation += 1
         lock.unlock()
@@ -216,7 +216,7 @@ public final class FlagFixClient {
         self.userId = userId
         for (key, value) in traits { self.traits[key] = value }
         exposureSeen.removeAll()
-        flags = FlagFixClient.defaultFlags(defaults)
+        flags = ElokoClient.defaultFlags(defaults)
         etag = nil
         generation += 1
         let running = started
@@ -228,7 +228,7 @@ public final class FlagFixClient {
     public func setTraits(_ traits: [String: Any]) throws {
         lock.lock()
         for (key, value) in traits { self.traits[key] = value }
-        flags = FlagFixClient.defaultFlags(defaults)
+        flags = ElokoClient.defaultFlags(defaults)
         etag = nil
         generation += 1
         let running = started
@@ -243,7 +243,7 @@ public final class FlagFixClient {
         userId = nil
         traits = [:]
         exposureSeen.removeAll()
-        flags = FlagFixClient.defaultFlags(defaults)
+        flags = ElokoClient.defaultFlags(defaults)
         etag = nil
         generation += 1
         let running = started
@@ -322,9 +322,9 @@ public final class FlagFixClient {
         let url = apiHost + path
         lock.unlock()
         let body = try JSONSerialization.data(withJSONObject: payload)
-        var headers = [FlagFixClient.header: sdkKey, "Content-Type": "application/json"]
+        var headers = [ElokoClient.header: sdkKey, "Content-Type": "application/json"]
         if let seenEtag { headers["If-None-Match"] = seenEtag }
-        let response: FlagFixHTTPResult
+        let response: ElokoHTTPResult
         do {
             response = try transport.exchange(method: "POST", url: url, headers: headers, body: body)
         } catch {
@@ -345,7 +345,7 @@ public final class FlagFixClient {
         var next: [String: Flag] = [:]
         for item in root["flags"] as? [Any] ?? [] {
             if let raw = item as? [String: Any] {
-                let flag = FlagFixClient.parseFlag(raw)
+                let flag = ElokoClient.parseFlag(raw)
                 next[flag.key] = flag
             }
         }
@@ -354,7 +354,7 @@ public final class FlagFixClient {
             lock.unlock()
             return
         }
-        for (key, flag) in FlagFixClient.defaultFlags(defaults) where next[key] == nil {
+        for (key, flag) in ElokoClient.defaultFlags(defaults) where next[key] == nil {
             next[key] = flag
         }
         flags = next
@@ -392,12 +392,12 @@ public final class FlagFixClient {
             let batch = takeBatchLocked()
             lock.unlock()
             let payload = try JSONSerialization.data(withJSONObject: ["events": batch])
-            let response: FlagFixHTTPResult
+            let response: ElokoHTTPResult
             do {
                 response = try transport.exchange(
                     method: "POST",
                     url: ingestHost + "/api/v1/ingest/events",
-                    headers: [FlagFixClient.header: sdkKey, "Content-Type": "application/json"],
+                    headers: [ElokoClient.header: sdkKey, "Content-Type": "application/json"],
                     body: payload
                 )
             } catch {
@@ -477,7 +477,7 @@ public final class FlagFixClient {
             lock.unlock()
             return TrackReceipt(eventId: id, queued: false, reason: "NOT_STARTED")
         }
-        if queue.count >= FlagFixClient.maxQueue {
+        if queue.count >= ElokoClient.maxQueue {
             lock.unlock()
             return TrackReceipt(eventId: id, queued: false, reason: "QUEUE_FULL")
         }
@@ -487,11 +487,11 @@ public final class FlagFixClient {
             "eventId": id,
             "kind": kind,
             "name": name,
-            "occurredAt": FlagFixClient.isoNow(),
+            "occurredAt": ElokoClient.isoNow(),
             "anonymousId": anonymousId,
             "properties": properties,
-            "context": ["library": ["name": FlagFixClient.sdkName, "version": FlagFixClient.sdkVersion]],
-            "sdk": ["name": FlagFixClient.sdkName, "version": FlagFixClient.sdkVersion],
+            "context": ["library": ["name": ElokoClient.sdkName, "version": ElokoClient.sdkVersion]],
+            "sdk": ["name": ElokoClient.sdkName, "version": ElokoClient.sdkVersion],
             "sourceInstanceId": sourceId,
             "sequence": sequence,
         ]
@@ -504,7 +504,7 @@ public final class FlagFixClient {
 
     private func persist() {
         lock.lock()
-        let snapshot = FlagFixSnapshot(
+        let snapshot = ElokoSnapshot(
             anonymousId: anonymousId,
             userId: userId,
             traits: traits,
@@ -543,7 +543,7 @@ public final class FlagFixClient {
             let subjectType = (experiment?.subjectType?.isEmpty == false) ? experiment!.subjectType! : "USER"
             properties["experimentId"] = experimentId
             properties["subjectType"] = subjectType
-            properties["subjectKey"] = FlagFixClient.subjectKey(subjectType, traits, userId, anonymousId)
+            properties["subjectKey"] = ElokoClient.subjectKey(subjectType, traits, userId, anonymousId)
         }
         lock.unlock()
         let receipt = capture(kind: "exposure", name: "$exposure", properties: properties, eventId: UUID().uuidString.lowercased())
@@ -560,7 +560,7 @@ public final class FlagFixClient {
         for event in queue {
             var candidate = batch
             candidate.append(event)
-            if !batch.isEmpty, let data = try? JSONSerialization.data(withJSONObject: ["events": candidate]), data.count > FlagFixClient.maxBatchBytes {
+            if !batch.isEmpty, let data = try? JSONSerialization.data(withJSONObject: ["events": candidate]), data.count > ElokoClient.maxBatchBytes {
                 break
             }
             batch.append(event)
@@ -685,19 +685,19 @@ public final class FlagFixClient {
     }
 }
 
-public enum FlagFixError: Error {
+public enum ElokoError: Error {
     case shuttingDown
 }
 
-final class URLSessionTransport: FlagFixTransport {
-    func exchange(method: String, url: String, headers: [String: String], body: Data?) throws -> FlagFixHTTPResult {
+final class URLSessionTransport: ElokoTransport {
+    func exchange(method: String, url: String, headers: [String: String], body: Data?) throws -> ElokoHTTPResult {
         guard let target = URL(string: url) else { throw URLError(.badURL) }
         var request = URLRequest(url: target)
         request.httpMethod = method
         request.httpBody = body
         headers.forEach { request.setValue($1, forHTTPHeaderField: $0) }
         let semaphore = DispatchSemaphore(value: 0)
-        var outcome: Result<FlagFixHTTPResult, Error>!
+        var outcome: Result<ElokoHTTPResult, Error>!
         URLSession.shared.dataTask(with: request) { data, response, error in
             defer { semaphore.signal() }
             if let error {
@@ -709,7 +709,7 @@ final class URLSessionTransport: FlagFixTransport {
             http?.allHeaderFields.forEach { key, value in
                 responseHeaders["\(key)".lowercased()] = "\(value)"
             }
-            outcome = .success(FlagFixHTTPResult(status: http?.statusCode ?? 0, headers: responseHeaders, body: data ?? Data()))
+            outcome = .success(ElokoHTTPResult(status: http?.statusCode ?? 0, headers: responseHeaders, body: data ?? Data()))
         }.resume()
         semaphore.wait()
         return try outcome.get()

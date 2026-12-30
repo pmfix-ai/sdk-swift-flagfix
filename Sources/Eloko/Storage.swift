@@ -1,7 +1,7 @@
 import Foundation
 
 /// Instantané file + identité. Même rôle que `StorageAdapter` du SDK TypeScript.
-public struct FlagFixSnapshot {
+public struct ElokoSnapshot {
     public var anonymousId: String
     public var userId: String?
     public var traits: [String: Any]
@@ -20,45 +20,45 @@ public struct FlagFixSnapshot {
     }
 }
 
-public protocol FlagFixStorage: AnyObject {
-    func load() throws -> FlagFixSnapshot?
-    func save(_ snapshot: FlagFixSnapshot) throws
+public protocol ElokoStorage: AnyObject {
+    func load() throws -> ElokoSnapshot?
+    func save(_ snapshot: ElokoSnapshot) throws
 }
 
-public protocol FlagFixConnectivity: AnyObject {
+public protocol ElokoConnectivity: AnyObject {
     var isOnline: Bool { get }
     /// Retourne une fermeture qui arrête l’observation.
     func observe(_ listener: @escaping (Bool) -> Void) -> () -> Void
 }
 
-public final class FlagFixMemoryStorage: FlagFixStorage {
-    private var snapshot: FlagFixSnapshot?
+public final class ElokoMemoryStorage: ElokoStorage {
+    private var snapshot: ElokoSnapshot?
     private let lock = NSLock()
 
     public init() {}
 
-    public func load() throws -> FlagFixSnapshot? {
+    public func load() throws -> ElokoSnapshot? {
         lock.lock()
         defer { lock.unlock() }
         return snapshot
     }
 
-    public func save(_ snapshot: FlagFixSnapshot) throws {
+    public func save(_ snapshot: ElokoSnapshot) throws {
         lock.lock()
         defer { lock.unlock() }
         self.snapshot = snapshot
     }
 }
 
-public final class FlagFixFileStorage: FlagFixStorage {
+public final class ElokoFileStorage: ElokoStorage {
     private let fileURL: URL
     private let lock = NSLock()
 
-    public init(directory: URL, filename: String = "flagfix-session.json") {
+    public init(directory: URL, filename: String = "eloko-session.json") {
         self.fileURL = directory.appendingPathComponent(filename)
     }
 
-    public func load() throws -> FlagFixSnapshot? {
+    public func load() throws -> ElokoSnapshot? {
         lock.lock()
         defer { lock.unlock() }
         guard FileManager.default.fileExists(atPath: fileURL.path) else { return nil }
@@ -66,7 +66,7 @@ public final class FlagFixFileStorage: FlagFixStorage {
         guard let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
         let traits = root["traits"] as? [String: Any] ?? [:]
         let events = root["events"] as? [[String: Any]] ?? []
-        return FlagFixSnapshot(
+        return ElokoSnapshot(
             anonymousId: root["anonymousId"] as? String ?? "",
             userId: root["userId"] as? String,
             traits: traits,
@@ -74,7 +74,7 @@ public final class FlagFixFileStorage: FlagFixStorage {
         )
     }
 
-    public func save(_ snapshot: FlagFixSnapshot) throws {
+    public func save(_ snapshot: ElokoSnapshot) throws {
         lock.lock()
         defer { lock.unlock() }
         let directory = fileURL.deletingLastPathComponent()
@@ -91,7 +91,7 @@ public final class FlagFixFileStorage: FlagFixStorage {
 }
 
 /// Connecté en permanence. Les plugins iOS et Android remplacent cette implémentation.
-public final class FlagFixAlwaysOnline: FlagFixConnectivity {
+public final class ElokoAlwaysOnline: ElokoConnectivity {
     public init() {}
     public var isOnline: Bool { true }
     public func observe(_ listener: @escaping (Bool) -> Void) -> () -> Void {
@@ -101,7 +101,7 @@ public final class FlagFixAlwaysOnline: FlagFixConnectivity {
 }
 
 /// Connectivité pilotée par l’application ou un plugin (`setOnline`).
-public final class FlagFixManualConnectivity: FlagFixConnectivity {
+public final class ElokoManualConnectivity: ElokoConnectivity {
     private let lock = NSLock()
     private var online: Bool
     private var listeners: [(Bool) -> Void] = []
