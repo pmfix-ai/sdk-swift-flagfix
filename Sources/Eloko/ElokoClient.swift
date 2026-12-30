@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 public struct ElokoHTTPResult {
     public let status: Int
@@ -107,6 +110,7 @@ public final class ElokoClient {
     private var rejected = 0
     private var lastError: String?
     private var listeners: [( [String: Flag]) -> Void] = []
+    private var trackListeners: [UUID: (String) -> Void] = [:]
 
     public init(
         sdkKey: String,
@@ -254,7 +258,54 @@ public final class ElokoClient {
 
     @discardableResult
     public func track(_ name: String, properties: [String: Any] = [:]) -> TrackReceipt {
-        capture(kind: "track", name: name, properties: properties, eventId: nil)
+        let receipt = capture(kind: "track", name: name, properties: properties, eventId: nil)
+        if receipt.queued {
+            lock.lock()
+            let current = Array(trackListeners.values)
+            lock.unlock()
+            current.forEach { $0(name) }
+        }
+        return receipt
+    }
+
+    /// Clé de ciblage courante : l'utilisateur identifié, sinon l'appareil anonyme.
+    public var targetingKey: String {
+        lock.lock()
+        defer { lock.unlock() }
+        return userId ?? anonymousId
+    }
+
+    /// Traits courants, envoyés au ciblage des questionnaires.
+    public func currentTraits() -> [String: Any] {
+        lock.lock()
+        defer { lock.unlock() }
+        return traits
+    }
+
+    /// Appelé après chaque `track` accepté (utilisé par `ElokoSurveys`). Retourne le désabonnement.
+    @discardableResult
+    public func addTrackListener(_ listener: @escaping (String) -> Void) -> () -> Void {
+        lock.lock()
+        let id = UUID()
+        trackListeners[id] = listener
+        lock.unlock()
+        return { [weak self] in
+            guard let self else { return }
+            self.lock.lock()
+            self.trackListeners[id] = nil
+            self.lock.unlock()
+        }
+    }
+
+    /// POST JSON vers l'API runtime avec la clé SDK (questionnaires in-app).
+    public func runtimePost(_ path: String, body: [String: Any]) throws -> ElokoHTTPResult {
+        let data = try JSONSerialization.data(withJSONObject: body)
+        return try transport.exchange(
+            method: "POST",
+            url: apiHost + path,
+            headers: [ElokoClient.header: sdkKey, "Content-Type": "application/json"],
+            body: data
+        )
     }
 
     @discardableResult
