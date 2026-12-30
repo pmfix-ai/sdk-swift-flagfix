@@ -133,3 +133,20 @@ Lot de 20, 256 KiB, plafond 1000 (`QUEUE_FULL`).
 ## Ce que cette version ne fait pas
 
 Pas de timer, pas de SSE, pas de cache disque des flags. Le fichier ne contient que l’identité et la file d’analytics. Le plugin iOS ajoute le réseau système et le cycle de vie de l’application.
+
+## Questionnaires in-app
+
+`ElokoSurveys` récupère les questionnaires auxquels la personne a droit (`POST /api/v1/runtime/surveys/eligible`). Le serveur applique le ciblage et la pression ; le SDK choisit le moment (écran, `track`, délai).
+
+```swift
+let surveys = ElokoSurveys(client: client, platform: "IOS", locale: "fr")
+surveys.start()                        // écoute les track() du client
+surveys.onSurvey { prompt in           // hors du thread principal : repasser sur main pour l'UI
+    prompt.shown()
+    try? prompt.submit([SurveyAnswer(questionId: "q-nps", value: .number(9))], consentAccepted: true)
+}
+DispatchQueue.global().async { surveys.refresh() }   // bloquant
+surveys.setScreen("Checkout")
+```
+
+Une vue SwiftUI prête à l'emploi est dans le plugin iOS (`ElokoSurveyHost`).
